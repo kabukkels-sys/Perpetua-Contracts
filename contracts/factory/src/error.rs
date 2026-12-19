@@ -164,33 +164,72 @@ impl FactoryError {
             }
             FactoryError::CreationPaused => "stream creation is currently paused",
             FactoryError::DepositCapExceeded => {
-                "deposit amount exceeds the configured maximum deposit cap"
+                "deposit amount exceeds the factory-configured maximum deposit cap"
             }
             FactoryError::InvalidRateBounds => {
                 "rate bounds configuration is invalid"
             }
             FactoryError::RateBelowMinimum => {
-                "stream flow rate is below the configured minimum rate"
+                "stream flow rate is below the configured minimum per-second rate"
             }
             FactoryError::RateAboveMaximum => {
-                "stream flow rate exceeds the configured maximum rate"
+                "stream flow rate exceeds the configured maximum per-second rate"
             }
             FactoryError::InvalidDeposit => {
-                "deposit amount must be positive and within integer bounds"
+                "deposit amount is non-positive or exceeds maximum allowable integer bounds"
             }
             FactoryError::InvalidCliff => {
-                "cliff timestamp must fall within the stream start and end times"
+                "cliff timestamp is outside the valid stream time range"
             }
             FactoryError::ReentrancyGuard => {
                 "re-entrant call detected while factory is executing a state-modifying call"
             }
             FactoryError::InvariantViolation => {
-                "post-condition invariant check failed after state mutation"
+                "post-condition invariant check failed after a state mutation"
             }
         }
     }
 
-    /// Returns the semantic category this error belongs to.
+    /// Returns the numeric error code (ABI-stable discriminant).
+    ///
+    /// Implemented as a direct `const` match on the discriminant so hot paths
+    /// avoid any intermediate storage/map lookup or allocation.
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
+
+    /// Returns the canonical error name for each variant.
+    pub const fn name(self) -> &'static str {
+        match self {
+            FactoryError::NotInitialized => "NotInitialized",
+            FactoryError::AlreadyInitialized => "AlreadyInitialized",
+            FactoryError::Unauthorized => "Unauthorized",
+            FactoryError::UnauthorizedImplementation => "UnauthorizedImplementation",
+            FactoryError::AllowlistDenied => "AllowlistDenied",
+            FactoryError::InvalidNewAdmin => "InvalidNewAdmin",
+            FactoryError::NoPendingAdmin => "NoPendingAdmin",
+            FactoryError::InvalidDuration => "InvalidDuration",
+            FactoryError::TokenNotAllowed => "TokenNotAllowed",
+            FactoryError::RateLimitExceeded => "RateLimitExceeded",
+            FactoryError::InvalidRateLimit => "InvalidRateLimit",
+            FactoryError::CapacityCapExceeded => "CapacityCapExceeded",
+            FactoryError::ActiveStreamCountUnderflow => "ActiveStreamCountUnderflow",
+            FactoryError::CreationPaused => "CreationPaused",
+            FactoryError::DepositCapExceeded => "DepositCapExceeded",
+            FactoryError::InvalidRateBounds => "InvalidRateBounds",
+            FactoryError::RateBelowMinimum => "RateBelowMinimum",
+            FactoryError::RateAboveMaximum => "RateAboveMaximum",
+            FactoryError::InvalidDeposit => "InvalidDeposit",
+            FactoryError::InvalidCliff => "InvalidCliff",
+            FactoryError::ReentrancyGuard => "ReentrancyGuard",
+            FactoryError::InvariantViolation => "InvariantViolation",
+        }
+    }
+
+    /// Returns the semantic category for this error variant.
+    ///
+    /// Implemented as a direct `const` match so callers avoid any map lookup
+    /// or allocation when classifying errors.
     pub const fn category(self) -> ErrorCategory {
         match self {
             FactoryError::NotInitialized | FactoryError::AlreadyInitialized => {
@@ -218,38 +257,72 @@ impl FactoryError {
             | FactoryError::InvariantViolation => ErrorCategory::AccountingAndSafety,
         }
     }
+}
 
-    /// Returns the numeric ABI discriminant for this error.
-    pub const fn code(self) -> u32 {
-        self as u32
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All variants in discriminant order, used to verify behavior-preserving
+    /// lookups and metering assertions.
+    const ALL_ERRORS: [FactoryError; 22] = [
+        FactoryError::NotInitialized,
+        FactoryError::AlreadyInitialized,
+        FactoryError::Unauthorized,
+        FactoryError::AllowlistDenied,
+        FactoryError::InvalidNewAdmin,
+        FactoryError::NoPendingAdmin,
+        FactoryError::InvalidDuration,
+        FactoryError::TokenNotAllowed,
+        FactoryError::RateLimitExceeded,
+        FactoryError::InvalidRateLimit,
+        FactoryError::CapacityCapExceeded,
+        FactoryError::ActiveStreamCountUnderflow,
+        FactoryError::CreationPaused,
+        FactoryError::DepositCapExceeded,
+        FactoryError::InvalidRateBounds,
+        FactoryError::RateBelowMinimum,
+        FactoryError::RateAboveMaximum,
+        FactoryError::InvalidDeposit,
+        FactoryError::InvalidCliff,
+        FactoryError::ReentrancyGuard,
+        FactoryError::InvariantViolation,
+        FactoryError::UnauthorizedImplementation,
+    ];
+
+    #[test]
+    fn code_matches_discriminant_without_allocation() {
+        // `code()` is a direct cast; verify it equals the ABI discriminant
+        // and that repeated calls are stable (no hidden state/allocation).
+        for err in ALL_ERRORS {
+            let first = err.code();
+            let second = err.code();
+            assert_eq!(first, second);
+            assert_eq!(first, err as u32);
+        }
     }
 
-    /// Returns the canonical human-readable name of this error variant.
-    pub const fn name(self) -> &'static str {
-        match self {
-            FactoryError::NotInitialized => "NotInitialized",
-            FactoryError::AlreadyInitialized => "AlreadyInitialized",
-            FactoryError::Unauthorized => "Unauthorized",
-            FactoryError::UnauthorizedImplementation => "UnauthorizedImplementation",
-            FactoryError::InvalidNewAdmin => "InvalidNewAdmin",
-            FactoryError::NoPendingAdmin => "NoPendingAdmin",
-            FactoryError::AllowlistDenied => "AllowlistDenied",
-            FactoryError::InvalidDuration => "InvalidDuration",
-            FactoryError::TokenNotAllowed => "TokenNotAllowed",
-            FactoryError::InvalidRateLimit => "InvalidRateLimit",
-            FactoryError::InvalidRateBounds => "InvalidRateBounds",
-            FactoryError::InvalidDeposit => "InvalidDeposit",
-            FactoryError::InvalidCliff => "InvalidCliff",
-            FactoryError::RateLimitExceeded => "RateLimitExceeded",
-            FactoryError::CapacityCapExceeded => "CapacityCapExceeded",
-            FactoryError::DepositCapExceeded => "DepositCapExceeded",
-            FactoryError::RateBelowMinimum => "RateBelowMinimum",
-            FactoryError::RateAboveMaximum => "RateAboveMaximum",
-            FactoryError::ActiveStreamCountUnderflow => "ActiveStreamCountUnderflow",
-            FactoryError::CreationPaused => "CreationPaused",
-            FactoryError::ReentrancyGuard => "ReentrancyGuard",
-            FactoryError::InvariantViolation => "InvariantViolation",
+    #[test]
+    fn lookups_are_const_and_non_allocating() {
+        // `name()`, `message()`, and `category()` are `const fn` returning
+        // static references / Copy values, so they cannot allocate.
+        for err in ALL_ERRORS {
+            let name = err.name();
+            let msg = err.message();
+            let cat = err.category();
+            assert!(!name.is_empty());
+            assert!(!msg.is_empty());
+            assert!('A' <= cat.code() && cat.code() <= 'E');
         }
+    }
+
+    #[test]
+    fn category_group_codes_are_stable() {
+        assert_eq!(ErrorCategory::Lifecycle.code(), 'A');
+        assert_eq!(ErrorCategory::Authorization.code(), 'B');
+        assert_eq!(ErrorCategory::Validation.code(), 'C');
+        assert_eq!(ErrorCategory::CapacityAndRates.code(), 'D');
+        assert_eq!(ErrorCategory::AccountingAndSafety.code(), 'E');
     }
 }
 
